@@ -1,0 +1,146 @@
+#!/usr/bin/env python3
+"""Private local Pi session membership. No shell, network, or transcript access."""
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import secrets
+import socket
+import sqlite3
+import subprocess
+import sys
+import uuid
+
+TERM = re.compile(r't[0-9a-z]+')
+PR = re.compile(r'https://github\.com/[a-z\d][a-z\d-]{0,38}/(?!\.{1,2}/)[a-z\d._-]{1,100}/pull/[1-9][0-9]{0,15}', re.ASCII)
+LABEL = 'dreo.pr-session'
+
+
+def require(value):
+    if not value:
+        raise ValueError('unavailable')
+    return value
+
+
+def call(program, *args):
+    return subprocess.check_output([program, *args], cwd=Path.home(), stderr=subprocess.DEVNULL, timeout=2)
+
+
+def get(address):
+    require(TERM.fullmatch(address))
+    t = json.loads(call('hc', 'get', address, '--json'))
+    require(t['state'] == 'live' and t['address'] == address)
+    return t
+
+
+def ownership(address):
+    """Only a direct Coordinator child owns a task, even if a specialist has a pane."""
+    here = get(address)
+    chain = [here]
+    seen = {address}
+    while chain[-1]['parent']:
+        parent = chain[-1]['parent']
+        require(parent not in seen and len(chain) < 32)
+        seen.add(parent)
+        chain.append(get(parent))
+    require(len(chain) >= 2)
+    lead = chain[-2]
+    space = lead['labels'].get('herdr.space')
+    tab = lead['labels'].get('herdr.tab')
+    spaces = json.loads(call('herdr-app', 'ls'))['spaces']
+    world, = [s for s in spaces if s['machine'] is None and s['id'] == space]
+    coord, = [t for t in world['tabs'] if t['name'] == 'Coordinator']
+    task, = [t for t in world['tabs'] if t['id'] == tab and t != coord]
+    root, = coord['terminals']
+    require(root['terminal'] == chain[-1]['address'])
+    require(any(p['terminal'] == lead['address'] for p in task['terminals']))
+    return here, lead
+
+
+def database():
+    # Never resolve a different Pi profile through the default window's reader.
+    profile = Path.home() / '.pi/agent'
+    require(Path(os.environ.get('PI_CODING_AGENT_DIR', profile)).resolve() == profile.resolve())
+    directory = profile / 'dreo-session-prs' / hashlib.sha256(socket.gethostname().encode()).hexdigest()[:24]
+    directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+    require(directory.stat().st_uid == os.getuid() and not directory.stat().st_mode & 0o077)
+    db = sqlite3.connect(directory / 'membership.sqlite', timeout=4)
+    db.executescript('''
+        CREATE TABLE IF NOT EXISTS binding(address TEXT PRIMARY KEY, created INTEGER, pid INTEGER,
+          session TEXT, marker TEXT, task TEXT, lead TEXT);
+        CREATE TABLE IF NOT EXISTS membership(session TEXT, url TEXT, source TEXT,
+          UNIQUE(session,url,source));
+        CREATE TABLE IF NOT EXISTS contribution(task TEXT, url TEXT, UNIQUE(task,url));
+    ''')
+    return db
+
+
+def current(db, terminal):
+    return db.execute('SELECT session,task,lead FROM binding WHERE address=? AND created=? AND pid=? AND marker=?',
+                      (terminal['address'], terminal['created_ms'], terminal['foreground']['pid'], terminal['labels'].get(LABEL))).fetchone()
+
+
+def operate(db, args, address, lookup=ownership, label=None):
+    op = args[0]
+    if op == 'list':
+        require(len(args) == 2)
+        here, lead = lookup(args[1])
+        require(here['address'] == lead['address'])
+        owner = current(db, lead)
+        if not owner:
+            return []
+        return [r[0] for r in db.execute('SELECT url FROM membership WHERE session=? UNION SELECT url FROM contribution WHERE task=? ORDER BY url', (owner[0], owner[0]))]
+    require(op in ('bind','add','unbind') and len(args) == (5 if op == 'add' else 3))
+    sid, pid = args[1], int(args[2])
+    require(sid == str(uuid.UUID(sid)) and pid > 0)
+    # Resolve live facts while serializing bind/add, so a concurrent fork cannot
+    # move an old helper's contribution into the replacement lead session.
+    with db:
+        db.execute('BEGIN IMMEDIATE')
+        here, lead = lookup(address)
+        require(here['foreground']['pid'] == pid)
+        existing = current(db, here)
+        if op == 'unbind':
+            if existing and existing[0] == sid:
+                db.execute('DELETE FROM binding WHERE address=?', (address,))
+                label(address, LABEL, '')
+            return
+        lead_address = lead['address']
+        leader = current(db, lead)
+        task = sid if address == lead_address else leader and leader[0]
+        if op == 'bind':
+            require(task)
+            if existing and existing == (sid, task, lead_address):
+                return
+            marker = secrets.token_hex(16)
+            db.execute('INSERT OR REPLACE INTO binding VALUES(?,?,?,?,?,?,?)', (address, here['created_ms'], pid, sid, marker, task, lead_address))
+            label(address, LABEL, marker)
+            return
+        source, url = args[3:]
+        require(existing and existing[0] == sid and source in ('read','opened','paste','manual') and PR.fullmatch(url) and int(url.rsplit('/',1)[1]) <= 2147483647)
+        changed = db.execute('INSERT OR IGNORE INTO membership VALUES(?,?,?)', (sid, url, source)).rowcount and address == lead_address
+        if lead_address != address and existing[1:] == (task, lead_address):
+            changed = db.execute('INSERT OR IGNORE INTO contribution VALUES(?,?)', (task, url)).rowcount
+    if changed:
+        # Notification is best effort, never roll back a captured key on label failure.
+        try:
+            label(lead_address, 'dreo.pr-update', secrets.token_hex(8))
+        except (OSError, subprocess.SubprocessError):
+            pass
+
+
+def main():
+    os.umask(0o077)
+    args = sys.argv[1:]
+    result = operate(database(), args, os.environ.get('HC_TERMINAL_ID'), label=lambda a, k, v: call('hc', 'label', a, k + '=' + v))
+    if args[0] == 'list':
+        print(json.dumps(result))
+
+
+if __name__ == '__main__':
+    try:
+        main()
+    except (ValueError, KeyError, TypeError, IndexError, sqlite3.Error, OSError, subprocess.SubprocessError):
+        print('Dreo session PR membership unavailable', file=sys.stderr)
+        sys.exit(1)

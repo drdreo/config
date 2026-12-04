@@ -1,0 +1,8 @@
+{
+  "sounds": { "enabled": false },
+  "theme": "tokyo-night",
+  "appearance": "dark",
+  "ui_font": "Helvetica Neue",
+  "font": "JetBrains Mono",
+  "font_size": 12
+}

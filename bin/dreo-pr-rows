@@ -1,0 +1,97 @@
+#!/usr/bin/env python3
+"""Read one page of known github.com PRs. No membership changes or disk cache."""
+import json
+import os
+import re
+import subprocess
+import sys
+
+PAGE = 4
+PR = re.compile(r'https://github\.com/([a-zA-Z0-9][a-zA-Z0-9-]{0,38})/([a-zA-Z0-9_.-]{1,100})/pull/([1-9][0-9]{0,9})', re.ASCII)
+FIELDS = '''url title state isDraft additions deletions headRefOid
+  commits(last:1){nodes{commit{oid statusCheckRollup{state contexts(first:50){
+    totalCount pageInfo{hasNextPage} nodes{__typename}
+  }}}}}'''
+
+
+def request(urls):
+    if not 1 <= len(urls) <= PAGE or len(set(urls)) != len(urls):
+        raise ValueError()
+    params, declarations, fields = [], [], []
+    for i, url in enumerate(urls):
+        m = PR.fullmatch(url)
+        if not m or m[2] in ('.', '..') or int(m[3]) > 2147483647:
+            raise ValueError()
+        declarations.extend((f'$o{i}:String!', f'$r{i}:String!', f'$n{i}:Int!'))
+        fields.append(f'p{i}:repository(owner:$o{i},name:$r{i}){{pullRequest(number:$n{i}){{{FIELDS}}}}}')
+        params.extend(('-f', f'o{i}={m[1]}', '-f', f'r{i}={m[2]}', '-F', f'n{i}={m[3]}'))
+    query = 'query(' + ','.join(declarations) + '){viewer{id} ' + ' '.join(fields) + '}'
+    return ['gh', 'api', '--hostname', 'github.com', 'graphql', '-f', 'query=' + query, *params]
+
+
+def checks(pr):
+    try:
+        commit, = pr['commits']['nodes']
+        c = commit['commit']
+        if not re.fullmatch('[a-f0-9]{40}', pr['headRefOid']) or c['oid'] != pr['headRefOid']:
+            return 'Checks unknown'
+        roll = c['statusCheckRollup']
+        if roll is None:
+            return 'No checks'
+        page = roll['contexts']
+        if page['pageInfo']['hasNextPage'] or len(page['nodes']) != page['totalCount'] or not all(page['nodes']):
+            return 'Checks partial'
+        if not page['nodes']:
+            return 'No checks'
+        return {'FAILURE': 'Checks failing', 'ERROR': 'Checks failing', 'PENDING': 'Checks pending',
+                'EXPECTED': 'Checks pending', 'SUCCESS': 'Checks passing'}.get(roll['state'], 'Checks unknown')
+    except (TypeError, KeyError, ValueError):
+        return 'Checks unknown'
+
+
+def result(urls, body):
+    data = body.get('data') or {}
+    viewer = (data.get('viewer') or {}).get('id')
+    errors = body.get('errors') or []
+    limited = any(e.get('type') == 'RATE_LIMITED' for e in errors)
+    rows = []
+    for i, url in enumerate(urls):
+        key = f'p{i}'
+        paths = [e.get('path') or [] for e in errors]
+        problems = [p for p in paths if not p or p[0] == key]
+        pr = (data.get(key) or {}).get('pullRequest') or {}
+        row = None
+        if (isinstance(viewer, str) and viewer and all(p[1:3] == ['pullRequest', 'commits'] for p in problems)
+                and str(pr.get('url')).lower() == url.lower() and pr.get('state') in ('OPEN', 'MERGED', 'CLOSED')
+                and type(pr.get('isDraft')) is bool and isinstance(pr.get('title'), str)
+                and all(type(pr.get(k)) is int and pr[k] >= 0 for k in ('additions', 'deletions'))):
+            title = ''.join(ch if ch.isprintable() else ' ' for ch in pr['title'])[:200]
+            row = dict(title=title, state='DRAFT' if pr['state'] == 'OPEN' and pr['isDraft'] else pr['state'],
+                       additions=pr['additions'], deletions=pr['deletions'], checks='Checks unknown' if problems else checks(pr))
+        rows.append(row)
+    return {'rows': rows, 'limited': limited}
+
+
+def main(urls):
+    args = request(urls)
+    env = dict(os.environ, GH_PROMPT_DISABLED='1', GH_TELEMETRY='0', GH_DEBUG='false', GH_NO_UPDATE_NOTIFIER='1')
+    # Never ask for a token or carry it across machines. gh uses its own existing credentials.
+    proc = subprocess.run(args, cwd=os.path.expanduser('~'), env=env, stdin=subprocess.DEVNULL,
+                          stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=15, check=False)
+    try:
+        body = json.loads(proc.stdout)
+    except ValueError:
+        body = {}
+    if proc.returncode and not body.get('errors'):
+        body = {}
+    out = result(urls, body)
+    if b'rate limit' in proc.stderr.lower() or b'http 429' in proc.stderr.lower():
+        out['limited'] = True
+    print(json.dumps(out))
+
+
+if __name__ == '__main__':
+    try:
+        main(sys.argv[1:])
+    except (ValueError, KeyError, TypeError, AttributeError, OSError, subprocess.SubprocessError):
+        sys.exit(1)  # No raw response, argv, credentials, or gh diagnostics in the mod/logs.

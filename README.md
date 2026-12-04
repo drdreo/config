@@ -27,6 +27,8 @@ checkout:
 git -C ~/.config/drdreo pull --ff-only
 ```
 
+**Herdr desktop:** [Restore the Dreo layout, theme and Pi panels on a new computer](herdr/README.md).
+
 ## Layout
 
 ```text
