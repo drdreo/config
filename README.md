@@ -113,6 +113,7 @@ bundle.
 | [`herdr`](agents/skills/herdr/) | Inspect and control Herdr sessions safely |
 | [`notion-cli`](agents/skills/notion-cli/) | Drive `ntn` using its live CLI documentation |
 | [`pr-description`](agents/skills/pr-description/) | Concise PR descriptions with Mermaid diagrams and verified Linear references |
+| [`review-council`](agents/skills/review-council/) | Convene independent reviewers to debate completed work and sign a shared decision or change list |
 | [`ship-ticket`](agents/skills/ship-ticket/) | Take Linear or GitHub tickets through implementation and PR |
 | [`teach-me-something`](agents/skills/teach-me-something/) | Short, code-grounded lessons from the active repository |
 | [`texlr-handoff`](agents/skills/texlr-handoff/) | Produce designed PDF handoff documents |
@@ -150,7 +151,9 @@ report, or PR posting. `/code-review` is just a prompt alias for that skill;
 
 ### Herdr workspace coordinator
 
-The [workspace coordinator plugin](herdr/plugins/workspace-coordinator/) names the initial unnamed pane of each new workspace `Coordinator`. The Herdr skill uses that label to delegate independent tasks without waiting for completion. Explicit worker assignments take precedence.
+**Desktop (Herdr Core):** Name one tab `Coordinator` in a space and run the coordinator as its sole root terminal. The [Herdr skill](agents/skills/herdr/SKILL.md) starts each independent task as a linked child in a new tab. Workers report with plain `hc send`; no TUI plugin or inbox is needed.
+
+**Herdr TUI:** The [workspace coordinator plugin](herdr/plugins/workspace-coordinator/) names the initial unnamed pane of each new workspace `Coordinator`. The Herdr skill uses that label to delegate independent tasks without waiting for completion. Explicit worker assignments take precedence.
 
 With Herdr 0.8.2 or newer and `python3` available, run this from the repository root inside Herdr:
 
@@ -158,7 +161,7 @@ With Herdr 0.8.2 or newer and `python3` available, run this from the repository 
 herdr plugin link "$PWD/herdr/plugins/workspace-coordinator"
 ```
 
-Herdr registers the plugin separately from `./bin/config apply`; neither that command nor the Pi package install registers it. The linked checkout is the plugin's source of truth. Existing workspaces are unchanged, and existing pane labels are preserved. The managed Pi context in `pi/context/AGENTS.md` tells agents inside Herdr to load the skill and resolve their role before the first task, including slash commands. Reload existing Pi sessions with `/reload`; other harnesses need equivalent startup instructions or explicit skill loading. The plugin itself does not start agents or inject instructions.
+Herdr registers the plugin separately from `./bin/config apply`; neither that command nor the Pi package install registers it. The linked checkout is the plugin's source of truth. Existing workspaces are unchanged, and existing pane labels are preserved. The [`herdr-context` Pi extension](pi/extensions/herdr-context.ts) tells agents with `HERDR_ENV=1` to load the skill and resolve their role before the first task, including slash commands. Reload existing Pi sessions with `/reload`; other harnesses need equivalent startup instructions or explicit skill loading. The plugin itself does not start agents or inject instructions.
 
 To stop labeling new workspaces, run `herdr plugin unlink local.workspace-coordinator`. Existing labels remain.
 
