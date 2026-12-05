@@ -12,7 +12,7 @@ Install [Herdr and Core](https://github.com/herdrdev/herdr-app#install) and add 
 cp -n herdr/app/settings.example.json ~/.config/herdr-app/settings.json
 ```
 
-Keep the checkout in place: the installer copies the layout, four mods, theme and PR helpers, but links the two Pi extensions. It refuses to overwrite unfamiliar edits. `cp -n` seeds only a missing settings file; otherwise merge the [six preferences](app/settings.example.json) you want. Herdr supplies the stock panels, fonts and platform shortcuts. If Helvetica Neue isn't installed, select a local UI font.
+Keep the checkout in place: the installer copies the layout, five mods, theme and PR helpers, but links the two Pi extensions. It refuses to overwrite unfamiliar edits. `cp -n` seeds only a missing settings file; otherwise merge the [six preferences](app/settings.example.json) you want. Herdr supplies the stock panels, fonts and platform shortcuts. If Helvetica Neue isn't installed, select a local UI font.
 
 Open Herdr and select Dreo:
 
@@ -27,6 +27,7 @@ The global theme is Tokyo Night; skip the Graphite command to keep Tokyo Night i
 ## Optional Pi features
 
 - **Todos:** `pi install npm:@juicesharp/rpiv-todo@2.15.0`, then start a fresh Pi session. On a linked task tab, **Todos** shows that task's checklist.
+- **Work Map:** choose **Open Work Map** from the command palette to open a Map tab. Pan or zoom to explore spaces, tabs and sessions; **Tasks** expands a session’s checklist. **PR count** reads the local task membership store on demand, not GitHub or session history.
 - **Session PRs:** authenticate `gh` on this machine and open **Changes** in an active task window. See [what gets recorded](../pi/extensions/dreo-session-prs/README.md).
 - **Coordinator:** the [Herdr skill](../agents/skills/herdr/SKILL.md) describes the `Coordinator` tab and its separate identity prerequisite. The [workspace coordinator plugin](plugins/workspace-coordinator/) is for the older TUI, not the desktop.
 

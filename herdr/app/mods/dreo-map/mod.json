@@ -1,0 +1,10 @@
+{
+  "place": "none",
+  "palette": [{
+    "title": "Open Work Map",
+    "group": "Dreo",
+    "words": "global spaces sessions tasks todos plans",
+    "command": "tab.new",
+    "args": {"name": "Map", "mod": "dreo-map"}
+  }]
+}

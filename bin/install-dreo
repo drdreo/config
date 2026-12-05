@@ -12,6 +12,8 @@ ROOT = Path(__file__).resolve().parents[1]
 HOME = Path.home()
 APP = HOME / '.config/herdr-app'
 BASE = {
+    'mods/dreo-map/main.js':('e62c2b0de8d016b05d0671e77dce04190265e91d19b75cb24142ce1e7c3db42a', 'cd31a4e87b6c6e6e1ff0e0ab1ad4f49bd67dba796b302b2ad6c9a66b18a41879'),
+    'mods/dreo-map/model.js':'5b4d4c4bc3d802710dd8877ae75d798d5cd40740b3ad89d80f9ff19655e0c396',
     'layouts/dreo.json':('3ac0f3c96f3c5d56e7b3e8d555060892f4528f8fc9ef367dd7d84a6d604bdefa', '01c03c4624383fde49c009efe0e07d5566dd2a7cd7e4a578119c2e1f97f0dd3c', '6929319a3ebcbefea3c8c8623a67546d3b53d9632af77bb24f4b0c2a56fa0425'),
     'mods/task-overview/main.js':('450a730c4663f79ff04e3a43f88d41680422d2266851e2be2d79aa1effbb5858', '12b05b2c9e305c6c77b44df6a9f3e7507498ad92b3c12c7cb6dab14ba6b8931e'),
     'mods/task-overview/checklist.js':('97ac19a6016cd15ac849d70824863645d50cd8ed1abdaa1e131e8e491cd18896', '04f5be011163da915ec09e1868d22d39c833cea18210a77bc503527c0b0a5098', '2b9e1b4b5f02c4873602c49de7207edea5d398f54f84c5a2204497fac44e9307'),
