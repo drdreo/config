@@ -35,7 +35,8 @@ def install(dry):
             if digest(dest) not in (base if isinstance(base, tuple) else (base,)): raise SystemExit(f'Personal edit, not replacing: {dest}')
         files.append((src,dest,link))
     for name in ('dreo-pr-store','dreo-pr-rows'):
-        plan(ROOT/'bin'/name, HOME/'.local/bin'/name)
+        previous = 'c30cb3dd67ff5d2de9453f747fad6df13d325bd541064d112f72fb0142d0d982' if name == 'dreo-pr-store' else None
+        plan(ROOT/'bin'/name, HOME/'.local/bin'/name, base=previous)
     ext = 'pi/extensions/dreo-session-prs'
     plan(ROOT/ext, HOME/'.pi/agent/extensions/dreo-session-prs', link=True)
     todo = ROOT/'pi/extensions/dreo-todos.ts'

@@ -1,6 +1,6 @@
 # Session PR producer
 
-Pi 1.6 directory extension. It does not own storage. In an HC terminal, TUI `session_start` (including resume, new, fork and reload) binds Pi's session UUID and process PID. Shutdown conditionally unbinds that pair. If startup bind fails, a subsequent capture candidate tries to bind again. Non-PR input and tool results do not retry. A rejected add is not retried. The only subprocess is `~/.local/bin/dreo-pr-store`; `pi.exec` supplies literal argv, without a shell or environment overrides.
+Pi 1.6/1.8 directory extension. It does not own storage. In an HC terminal, TUI `session_start` (including resume, new, fork and reload) binds Pi's session UUID and process PID. Shutdown conditionally unbinds that pair. If startup bind fails, a subsequent capture candidate tries to bind again, except on a verified parentless terminal (automatic capture is silent there; a manual request rechecks). Malformed or custom non-canonical IDs are never sent to the helper. Normal input and non-PR tool results do not retry. A rejected add is not retried. The only subprocess is `~/.local/bin/dreo-pr-store`; `pi.exec` supplies literal argv from the home directory, without a shell or environment overrides. Store exit statuses 3 (root), 4 (foreground not verified) and 5 (lead not bound) distinguish common refusals. `/session-pr URL` reports the reason each time; repeated identical automatic warnings are suppressed until capture succeeds.
 
 | Source | Evidence |
 | --- | --- |

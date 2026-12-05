@@ -17,6 +17,13 @@ PR = re.compile(r'https://github\.com/[a-z\d][a-z\d-]{0,38}/(?!\.{1,2}/)[a-z\d._
 LABEL = 'dreo.pr-session'
 
 
+class BindingUnavailable(ValueError):
+    """Exit codes consumed by the producer; never pass through command output."""
+    def __init__(self, code):
+        super().__init__('unavailable')
+        self.code = code
+
+
 def require(value):
     if not value:
         raise ValueError('unavailable')
@@ -44,6 +51,8 @@ def ownership(address):
         require(parent not in seen and len(chain) < 32)
         seen.add(parent)
         chain.append(get(parent))
+    if here['parent'] is None:
+        raise BindingUnavailable(3)  # Coordinator and independent roots own no task.
     require(len(chain) >= 2)
     lead = chain[-2]
     space = lead['labels'].get('herdr.space')
@@ -99,7 +108,8 @@ def operate(db, args, address, lookup=ownership, label=None):
     with db:
         db.execute('BEGIN IMMEDIATE')
         here, lead = lookup(address)
-        require(here['foreground']['pid'] == pid)
+        if (here['foreground'] or {}).get('pid') != pid:
+            raise BindingUnavailable(4)
         existing = current(db, here)
         if op == 'unbind':
             if existing and existing[0] == sid:
@@ -110,7 +120,8 @@ def operate(db, args, address, lookup=ownership, label=None):
         leader = current(db, lead)
         task = sid if address == lead_address else leader and leader[0]
         if op == 'bind':
-            require(task)
+            if not task:
+                raise BindingUnavailable(5)  # Verified topology, no current lead binding.
             if existing and existing == (sid, task, lead_address):
                 return
             marker = secrets.token_hex(16)
@@ -141,6 +152,8 @@ def main():
 if __name__ == '__main__':
     try:
         main()
+    except BindingUnavailable as err:
+        sys.exit(err.code)
     except (ValueError, KeyError, TypeError, IndexError, sqlite3.Error, OSError, subprocess.SubprocessError):
         print('Dreo session PR membership unavailable', file=sys.stderr)
         sys.exit(1)

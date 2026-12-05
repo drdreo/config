@@ -50,8 +50,10 @@ test('session lifecycle, source gating, retry and exact subprocess boundary', as
   const sid='00000000-1111-2222-3333-444444444444', pid=String(process.pid);
   const ctx={mode:'tui',sessionManager:{getSessionId:()=>sid},ui:{notify(){}}};
   const events=new Map(), calls: string[][]=[];
-  sessionPRs({on:(e,fn)=>events.set(e,fn), exec:async (exe,args)=>{
-    assert.equal(exe,join(homedir(),'.local/bin/dreo-pr-store')); calls.push(args);
+  sessionPRs({on:(e,fn)=>events.set(e,fn), exec:async (exe,args,options)=>{
+    assert.equal(exe,join(homedir(),'.local/bin/dreo-pr-store'));
+    assert.equal(options.cwd,homedir()); // A moved task checkout must not prevent spawning the helper.
+    calls.push(args);
     return {code: calls.length === 1 || args.at(-1) === other ? 1 : 0};
   }} as any);
   const emit=(key:string,event:object={},context=ctx)=>events.get(key)(event,context);
@@ -69,4 +71,26 @@ test('session lifecycle, source gating, retry and exact subprocess boundary', as
   assert.deepEqual(await input(`/session-pr invalid ${other}`), {action:'handled'});
   await emit('session_shutdown'); await input(other);
   assert.deepEqual(calls,[['bind',sid,pid],['bind',sid,pid],['add',sid,pid,'paste',url],['add',sid,pid,'opened',url],['add',sid,pid,'manual',other],['unbind',sid,pid]]);
+});
+
+test('automatic capture is quiet on roots; manual capture explains refusals without echoing helper I/O', async (t) => {
+  const previous = process.env.HC_TERMINAL_ID;
+  t.after(() => { if (previous === undefined) delete process.env.HC_TERMINAL_ID; else process.env.HC_TERMINAL_ID = previous; });
+  process.env.HC_TERMINAL_ID = 'fixture';
+  for (const [code, reason] of [[3,/Root terminals/], [4,/foreground/], [5,/task lead/], [1,/helper installation/], ['missing',/bin\/install-dreo/], ['custom',/session UUID/]] as const) {
+    const notices: string[] = [], ops: string[] = [], events = new Map();
+    const ctx = {mode:'tui', sessionManager:{getSessionId:()=> code === 'custom' ? 'named.task' : '01900000-0000-7000-8000-000000000000'}, ui:{notify:(text:string)=>notices.push(text)}};
+    sessionPRs({on:(e,fn)=>events.set(e,fn), exec:async (exe,args)=>{
+      ops.push(args[0]);
+      return {code:code === 'missing' ? 1 : code, stderr:code === 'missing' ? `spawn ${exe} ENOENT` : 'do-not-echo'};
+    }} as any);
+    await events.get('session_start')({},ctx);
+    const input = (text:string)=>events.get('input')({source:'interactive', text},ctx);
+    await input(url); await input(other);
+    assert.equal(notices.length, code === 3 ? 0 : 1);
+    if (code === 3) assert.deepEqual(ops, ['bind']);
+    assert.deepEqual(await input(`/session-pr ${url}`), {action:'handled'});
+    assert.match(notices.at(-1)!,reason); assert.ok(!notices.join('').includes('do-not-echo'));
+    assert.ok(!ops.includes('add')); if (code === 'custom') assert.deepEqual(ops, []);
+  }
 });
